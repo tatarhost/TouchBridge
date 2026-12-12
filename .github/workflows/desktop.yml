@@ -34,7 +34,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force package | Out-Null
-          cl /nologo /EHsc /std:c++17 /O2 /DUNICODE /D_UNICODE desktop/native/main.cpp /link /SUBSYSTEM:WINDOWS gdiplus.lib comctl32.lib ole32.lib
+          cl /nologo /EHsc /std:c++17 /O2 /DUNICODE /D_UNICODE desktop/native/main.cpp /link /SUBSYSTEM:WINDOWS gdiplus.lib comctl32.lib ole32.lib user32.lib gdi32.lib kernel32.lib
           if (!(Test-Path 'main.exe')) { throw 'C++ build failed: main.exe not found' }
           Move-Item main.exe package/TouchBridge-PC.exe
           Copy-Item platform-tools/adb.exe package/
