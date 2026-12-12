@@ -284,7 +284,7 @@ class ADBCommandWorker:
                           (" | ".join(matches[:6]) if matches else "not exposed by dumpsys"))
         except Exception as exc:
             fields.append(f"INJECT_EVENTS package metadata: unavailable ({exc})")
-        return "\\n".join(fields)
+        return "\n".join(fields)
 
     def _run(self) -> None:
         while True:
