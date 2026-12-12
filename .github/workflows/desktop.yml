@@ -1,0 +1,53 @@
+name: TouchBridge PC Windows
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/desktop.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Download Android platform-tools
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri 'https://dl.google.com/android/repository/platform-tools-latest-windows.zip' -OutFile platform-tools.zip
+          Expand-Archive -Path platform-tools.zip -DestinationPath .
+          if (!(Test-Path 'platform-tools/adb.exe')) { throw 'adb.exe was not found in platform-tools archive' }
+
+      - name: Install build dependencies
+        run: python -m pip install --upgrade pip Pillow pyinstaller
+
+      - name: Build Windows application
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --clean --onefile --windowed --name TouchBridge-PC `
+            --add-binary 'platform-tools/adb.exe;.' `
+            --add-binary 'platform-tools/AdbWinApi.dll;.' `
+            --add-binary 'platform-tools/AdbWinUsbApi.dll;.' `
+            desktop/touchbridge_pc.py
+          if (!(Test-Path 'dist/TouchBridge-PC.exe')) { throw 'EXE build failed' }
+          Compress-Archive -Path 'dist/TouchBridge-PC.exe' -DestinationPath 'dist/TouchBridge-PC-Windows.zip' -Force
+
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: TouchBridge-PC-Windows
+          path: dist/TouchBridge-PC-Windows.zip
+          if-no-files-found: error
+          retention-days: 30
