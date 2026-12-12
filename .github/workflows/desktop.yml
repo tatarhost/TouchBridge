@@ -42,12 +42,11 @@ jobs:
             --add-binary 'platform-tools/AdbWinUsbApi.dll;.' `
             desktop/touchbridge_pc.py
           if (!(Test-Path 'dist/TouchBridge-PC.exe')) { throw 'EXE build failed' }
-          Compress-Archive -Path 'dist/TouchBridge-PC.exe' -DestinationPath 'dist/TouchBridge-PC-Windows.zip' -Force
 
       - name: Upload Windows build
         uses: actions/upload-artifact@v4
         with:
           name: TouchBridge-PC-Windows
-          path: dist/TouchBridge-PC-Windows.zip
+          path: dist/TouchBridge-PC.exe
           if-no-files-found: error
           retention-days: 30
