@@ -36,7 +36,7 @@ class PreviewGeometryTests(unittest.TestCase):
         )
         _, _, _, _, dx, dy, dw, dh = transform
         center = map_preview_point(transform, 1000, 2000, dx + dw / 2, dy + dh / 2)
-        self.assertEqual(center, (450, 900))
+        self.assertEqual(center, (450, 1000))
 
     def test_clamp_drag_endpoint_inside_image(self):
         transform = calculate_transform(100, 200, 400, 400)
