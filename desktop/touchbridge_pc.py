@@ -56,6 +56,49 @@ def is_input_permission_error(detail: str) -> bool:
     return "inject_events" in lowered or "injecting input events" in lowered
 
 
+def make_input_denied_message(detail: str) -> str:
+    fields = {}
+    for line in detail.splitlines():
+        if ":" in line:
+            key, value = line.split(":", 1)
+            fields[key.strip().casefold()] = value.strip()
+    manufacturer = fields.get("производитель", "").casefold()
+    model = fields.get("модель", "")
+    android = fields.get("android", "")
+
+    if any(name in manufacturer for name in ("xiaomi", "redmi", "poco")):
+        device = "Xiaomi / Redmi / POCO"
+        steps = (
+            "Проверь дополнительный переключатель «USB debugging (Security settings)» "
+            "в Настройки → Дополнительные настройки → Для разработчиков. Обычная "
+            "«Отладка по USB» уже работает, но на некоторых прошивках Xiaomi для "
+            "управления нужен отдельный переключатель.\n\n"
+            "Если пункт есть — включи его, подтверди системный запрос, переподключи "
+            "кабель и снова нажми «Проверить управление». Если пункта нет, прошивка "
+            "может не разрешать ввод через ADB. Не пытайся выдавать INJECT_EVENTS "
+            "командой pm grant: это привилегированное системное разрешение."
+        )
+    else:
+        device = manufacturer or "Android"
+        steps = (
+            "ADB подключён, но Android запрещает ввод. Проверь документацию "
+            "производителя на предмет отдельного разрешения для управления через USB. "
+            "INJECT_EVENTS — привилегированное системное разрешение; обычный ADB shell "
+            "не может выдать его командой pm grant."
+        )
+
+    identity = f"Устройство: {device}"
+    if model:
+        identity += f" / {model}"
+    if android:
+        identity += f" / Android {android}"
+    return (
+        "ЭКРАН ПЕРЕДАЁТСЯ, НО ANDROID ОТКЛОНИЛ УПРАВЛЕНИЕ.\n\n"
+        + identity + "\n\n" + steps
+        + "\n\nТекущая диагностика:\n" + detail[:900]
+    )
+
+
 def read_exact(stream, count: int, stop_event: Optional[threading.Event] = None) -> Optional[bytes]:
     data = bytearray()
     while len(data) < count:
@@ -217,8 +260,6 @@ class ADBCommandWorker:
             ("Производитель", ["getprop", "ro.product.manufacturer"]),
             ("Модель", ["getprop", "ro.product.model"]),
             ("Android", ["getprop", "ro.build.version.release"]),
-            ("INJECT_EVENTS", ["cmd", "package", "check-permission",
-                               "android.permission.INJECT_EVENTS", "com.android.shell"]),
         ]
         for label, command in checks:
             try:
@@ -228,7 +269,22 @@ class ADBCommandWorker:
                     fields.append(f"{label}: {value[:180]}")
             except Exception as exc:
                 fields.append(f"{label}: {exc}")
-        return "\n".join(fields)
+
+        # Read package metadata rather than using the unsupported
+        # "cmd package check-permission" subcommand.
+        try:
+            result = run_process(
+                [self.adb, "-s", serial, "shell", "dumpsys", "package", "com.android.shell"],
+                timeout=6,
+            )
+            dump = (result.stdout + result.stderr).decode("utf-8", "replace")
+            matches = [line.strip() for line in dump.splitlines()
+                       if "INJECT_EVENTS" in line.upper()]
+            fields.append("INJECT_EVENTS package metadata: " +
+                          (" | ".join(matches[:6]) if matches else "not exposed by dumpsys"))
+        except Exception as exc:
+            fields.append(f"INJECT_EVENTS package metadata: unavailable ({exc})")
+        return "\\n".join(fields)
 
     def _run(self) -> None:
         while True:
@@ -674,18 +730,10 @@ class TouchBridgePC:
                     if kind == "input_denied":
                         self.input_blocked = True
                         self.status_text.set("ЭКРАН ВИДЕН • УПРАВЛЕНИЕ ЗАПРЕЩЕНО")
-                        message = (
-                            "Android отклонил касания и кнопки ADB: нет INJECT_EVENTS.\n\n"
-                            "Это настройка/ограничение прошивки телефона, а не ошибка трансляции.\n\n"
-                            "На Infinix открой Настройки → Для разработчиков и проверь, есть ли "
-                            "дополнительный пункт «USB debugging (Security settings)» или "
-                            "«Разрешить имитацию нажатий». Название зависит от версии XOS. "
-                            "Включай только такой явно предназначенный для ADB пункт, если он присутствует.\n\n"
-                            "После этого отключи и снова подключи USB, подтверди запрос отладки, "
-                            "нажми «Обновить», затем «Проверить управление».\n\n"
-                            + detail
+                        messagebox.showwarning(
+                            "ADB: управление заблокировано",
+                            make_input_denied_message(detail),
                         )
-                        messagebox.showwarning("ADB: управление заблокировано", message)
                     elif kind == "input_ok":
                         self.input_blocked = False
                         self.status_text.set("ADB INPUT OK • управление разрешено")
