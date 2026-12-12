@@ -5,10 +5,10 @@ plugins {
 }
 
 android {
-    namespace = "fun.cheatlab.touchbridge"
+    namespace = "com.cheatlab.touchbridge"
     compileSdk = 35
     defaultConfig {
-        applicationId = "fun.cheatlab.touchbridge"
+        applicationId = "com.cheatlab.touchbridge"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
