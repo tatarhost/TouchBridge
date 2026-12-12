@@ -1,19 +1,32 @@
 # TouchBridge
 
-Android-to-Android USB touch assistance prototype.
+USB touch assistance tools for Android phones.
 
-## Current milestone
-- Native Android app (Kotlin).
-- USB host device discovery and permission request.
-- Dead Zone workspace preview and adjustable safe-area controls.
-- Dark monochrome UI.
-- GitHub Actions debug APK build.
+## Projects
 
-## Important platform limits
-This first milestone does not yet mirror another phone's screen or inject taps into other apps. Android restricts cross-device control. The target phone will need an explicit, visible companion component and user-granted permissions; the controller will need a compatible USB transport. USB device discovery is implemented first so hardware compatibility can be verified before adding remote-control transport.
+### TouchBridge Android
+Native Android prototype for USB host device discovery and permission handling. Android-to-Android screen mirroring and remote input still require a separately authorized transport.
 
-## Build
-Open the project in Android Studio, or run the Android Debug APK GitHub Actions workflow. The workflow publishes TouchBridge-debug-apk.
+### TouchBridge PC (Windows)
+A Windows controller for an Android phone connected by USB:
+- Live screen preview through ADB screenshots.
+- Mouse click and drag mapped to Android tap and swipe.
+- Back, Home, Recents, and volume controls.
+- Edge crop with coordinate remapping.
+- Dead Zone squeeze: compresses the mirrored image into the usable portion of the preview, leaves a blank strip over the broken-touch area, and maps clicks back to original phone coordinates.
 
-## USB test
-Connect the target phone with a USB data cable and an OTG adapter where required. This milestone only reports USB devices exposed to Android's USB host API.
+The PC preview transform does not change Android's system UI on the physical phone. The preview currently uses repeated screenshots, so its frame rate is lower than a dedicated video-mirroring transport.
+
+## Windows build
+
+Open **Actions → TouchBridge PC Windows** and download the `TouchBridge-PC-Windows` artifact. Extract the ZIP and run `TouchBridge-PC.exe`.
+
+On Android, enable Developer options and USB debugging, connect a data-capable USB cable, and accept the authorization prompt. Windows may require the phone manufacturer's ADB USB driver.
+
+## Android build
+
+Open Android Studio or run the **Android Debug APK** workflow. It publishes the `TouchBridge-debug-apk` artifact.
+
+## Platform notes
+
+Remote input is sent through ADB after the user authorizes USB debugging on the Android device. The app does not bypass Android's authorization prompt.
