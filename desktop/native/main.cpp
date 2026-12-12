@@ -89,12 +89,15 @@ static bool RunCapture(const std::vector<std::wstring>& args, std::string& outpu
     si.dwFlags = STARTF_USESTDHANDLES;
     si.hStdOutput = writePipe;
     si.hStdError = writePipe;
-    si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+    HANDLE nullInput = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+        &sa, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    si.hStdInput = nullInput;
     PROCESS_INFORMATION pi{};
     std::wstring command = BuildCommand(args);
     const BOOL created = CreateProcessW(nullptr, command.data(), nullptr, nullptr, TRUE,
         CREATE_NO_WINDOW, nullptr, ExeDirectory().c_str(), &si, &pi);
     CloseHandle(writePipe);
+    if (nullInput != INVALID_HANDLE_VALUE) CloseHandle(nullInput);
     if (!created) { CloseHandle(readPipe); return false; }
 
     output.clear();
@@ -200,13 +203,19 @@ static void StreamWorker(std::wstring adb, std::wstring serial) {
         si.cb = sizeof(si);
         si.dwFlags = STARTF_USESTDHANDLES;
         si.hStdOutput = writePipe;
-        si.hStdError = GetStdHandle(STD_ERROR_HANDLE);
-        si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+        HANDLE nullInput = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+            &sa, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        HANDLE nullError = CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+            &sa, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        si.hStdError = nullError;
+        si.hStdInput = nullInput;
         PROCESS_INFORMATION pi{};
         std::wstring mutableCommand = command;
         const BOOL created = CreateProcessW(nullptr, mutableCommand.data(), nullptr, nullptr, TRUE,
             CREATE_NO_WINDOW, nullptr, ExeDirectory().c_str(), &si, &pi);
         CloseHandle(writePipe);
+        if (nullInput != INVALID_HANDLE_VALUE) CloseHandle(nullInput);
+        if (nullError != INVALID_HANDLE_VALUE) CloseHandle(nullError);
         if (!created) {
             CloseHandle(readPipe);
             SetStatus(L"Не удалось запустить ADB stream");
