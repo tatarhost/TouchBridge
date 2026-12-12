@@ -1,0 +1,63 @@
+import io
+import threading
+import unittest
+
+from PIL import Image
+
+from touchbridge_pc import calculate_transform, map_preview_point, read_png_frame
+
+
+class PreviewGeometryTests(unittest.TestCase):
+    def test_dead_zone_leaves_unclickable_blank_strip(self):
+        transform = calculate_transform(
+            1000, 2000, 1000, 800,
+            mode="Сжатие Dead Zone", dead_side="Снизу", dead_percent=20,
+        )
+        sx, sy, sw, sh, dx, dy, dw, dh = transform
+        center = map_preview_point(transform, 1000, 2000, dx + dw / 2, dy + dh / 2)
+        self.assertEqual(center, (500, 1000))
+        blank_y = dy + dh + 30
+        self.assertIsNone(map_preview_point(transform, 1000, 2000, dx + dw / 2, blank_y))
+
+    def test_dead_zone_can_be_placed_on_left(self):
+        transform = calculate_transform(
+            1200, 2400, 1000, 800,
+            mode="Сжатие Dead Zone", dead_side="Слева", dead_percent=25,
+        )
+        _, _, _, _, dx, dy, dw, dh = transform
+        self.assertIsNone(map_preview_point(transform, 1200, 2400, 20, dy + dh / 2))
+        center = map_preview_point(transform, 1200, 2400, dx + dw / 2, dy + dh / 2)
+        self.assertEqual(center, (600, 1200))
+
+    def test_crop_maps_center_to_cropped_center(self):
+        transform = calculate_transform(
+            1000, 2000, 1000, 800,
+            mode="Обрезка краёв", crop=(10, 20, 10, 10),
+        )
+        _, _, _, _, dx, dy, dw, dh = transform
+        center = map_preview_point(transform, 1000, 2000, dx + dw / 2, dy + dh / 2)
+        self.assertEqual(center, (450, 900))
+
+    def test_clamp_drag_endpoint_inside_image(self):
+        transform = calculate_transform(100, 200, 400, 400)
+        point = map_preview_point(transform, 100, 200, -100, 200, clamp=True)
+        self.assertIsNotNone(point)
+        self.assertGreaterEqual(point[0], 0)
+        self.assertLess(point[0], 100)
+
+
+class PngStreamTests(unittest.TestCase):
+    def test_reads_png_frame_after_shell_noise(self):
+        image = Image.new("RGB", (37, 61), (40, 100, 180))
+        data = io.BytesIO()
+        image.save(data, format="PNG")
+        expected = data.getvalue()
+        stream = io.BytesIO(b"remote shell banner\r\n" + expected + expected)
+        frame = read_png_frame(stream, threading.Event())
+        self.assertEqual(frame, expected)
+        second = read_png_frame(stream, threading.Event())
+        self.assertEqual(second, expected)
+
+
+if __name__ == "__main__":
+    unittest.main()
