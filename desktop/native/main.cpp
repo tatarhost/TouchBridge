@@ -4,6 +4,9 @@
 #include <commctrl.h>
 #include <gdiplus.h>
 #include <objidl.h>
+#include <windowsx.h>
+#include <cstring>
+#include <cstdlib>
 #include <string>
 #include <vector>
 #include <thread>
@@ -286,9 +289,9 @@ static void RefreshDevices() {
         if (serial.empty() || state.empty()) continue;
         int n1 = MultiByteToWideChar(CP_UTF8, 0, serial.c_str(), -1, nullptr, 0);
         int n2 = MultiByteToWideChar(CP_UTF8, 0, state.c_str(), -1, nullptr, 0);
-        std::wstring ws1(n1 > 0 ? n1 - 1 : 0, L'\0'), ws2(n2 > 0 ? n2 - 1 : 0, L'\0');
-        if (n1 > 1) MultiByteToWideChar(CP_UTF8, 0, serial.c_str(), -1, ws1.data(), n1);
-        if (n2 > 1) MultiByteToWideChar(CP_UTF8, 0, state.c_str(), -1, ws2.data(), n2);
+        std::wstring ws1(n1 > 0 ? n1 : 0, L'\0'), ws2(n2 > 0 ? n2 : 0, L'\0');
+        if (n1 > 0) { MultiByteToWideChar(CP_UTF8, 0, serial.c_str(), -1, ws1.data(), n1); ws1.resize(n1 - 1); }
+        if (n2 > 0) { MultiByteToWideChar(CP_UTF8, 0, state.c_str(), -1, ws2.data(), n2); ws2.resize(n2 - 1); }
         if (ws2 == L"device" || ws2 == L"unauthorized") {
             gDevices.push_back({ws1, ws2});
             std::wstring label = ws1 + (ws2 == L"device" ? L"  •  готов" : L"  •  разреши USB");
@@ -435,9 +438,12 @@ static LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lP
             0, 0, 210, 30, hwnd, reinterpret_cast<HMENU>(ID_SIZE), GetModuleHandleW(nullptr), nullptr);
         SendMessageW(gSizeSlider, TBM_SETRANGE, TRUE, MAKELONG(5, 45));
         SendMessageW(gSizeSlider, TBM_SETPOS, TRUE, 18);
-        for (int i = 0; i < 4; ++i)
-            CreateWindowW(L"STATIC", (std::wstring({L'L',L'R',L'T',L'B'}).substr(i,1)).c_str(),
-                WS_CHILD | WS_VISIBLE, 0, 0, 16, 22, hwnd, reinterpret_cast<HMENU>(1100 + i), GetModuleHandleW(nullptr), nullptr);
+        const wchar_t cropLabels[] = L"LRTB";
+        for (int i = 0; i < 4; ++i) {
+            wchar_t label[2] = {cropLabels[i], L'\0'};
+            CreateWindowW(L"STATIC", label, WS_CHILD | WS_VISIBLE, 0, 0, 16, 22,
+                hwnd, reinterpret_cast<HMENU>(1100 + i), GetModuleHandleW(nullptr), nullptr);
+        }
         gCropL = CreateWindowW(L"EDIT", L"0", WS_CHILD | WS_VISIBLE | WS_BORDER | ES_NUMBER,
             0, 0, 45, 24, hwnd, reinterpret_cast<HMENU>(ID_CROP_L), GetModuleHandleW(nullptr), nullptr);
         gCropR = CreateWindowW(L"EDIT", L"0", WS_CHILD | WS_VISIBLE | WS_BORDER | ES_NUMBER,
