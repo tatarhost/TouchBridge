@@ -19,11 +19,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Install Gradle 8.9
-        run: |
-          curl -L --fail https://services.gradle.org/distributions/gradle-8.9-bin.zip -o /tmp/gradle.zip
-          unzip -q /tmp/gradle.zip -d /tmp
-          echo "/tmp/gradle-8.9/bin" >> "$GITHUB_PATH"
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
       - name: Upload APK
