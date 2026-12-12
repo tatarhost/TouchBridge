@@ -5,8 +5,24 @@ import unittest
 from PIL import Image
 
 from touchbridge_pc import (calculate_transform, is_input_permission_error,
-    map_preview_point, read_png_frame)
+    make_input_denied_message, map_preview_point, read_png_frame)
 
+
+
+class XiaomiGuidanceTests(unittest.TestCase):
+    def test_xiaomi_device_gets_xiaomi_menu_instructions(self):
+        message = make_input_denied_message(
+            "Производитель: Xiaomi\nМодель: M2101K7BNY\nAndroid: 13\nADB shell: uid=2000"
+        )
+        self.assertIn("USB debugging (Security settings)", message)
+        self.assertIn("M2101K7BNY", message)
+        self.assertNotIn("Infinix", message)
+        self.assertNotIn("XOS", message)
+
+    def test_unknown_vendor_gets_generic_guidance(self):
+        message = make_input_denied_message("Производитель: OtherBrand\nAndroid: 13")
+        self.assertIn("OtherBrand", message)
+        self.assertNotIn("USB debugging (Security settings)", message)
 
 
 class AdbPermissionTests(unittest.TestCase):
