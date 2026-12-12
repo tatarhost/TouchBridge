@@ -39,7 +39,7 @@ public class MainActivity extends Activity {
         filter.addAction(ACTION_USB_PERMISSION);
         filter.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);
         filter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
-        registerReceiver(usbReceiver, filter);
+        if (android.os.Build.VERSION.SDK_INT >= 33) {\n            registerReceiver(usbReceiver, filter, Context.RECEIVER_NOT_EXPORTED);\n        } else {\n            registerReceiver(usbReceiver, filter);\n        }
         refreshDevices();
     }
 
