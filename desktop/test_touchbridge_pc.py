@@ -4,7 +4,18 @@ import unittest
 
 from PIL import Image
 
-from touchbridge_pc import calculate_transform, map_preview_point, read_png_frame
+from touchbridge_pc import (calculate_transform, is_input_permission_error,
+    map_preview_point, read_png_frame)
+
+
+
+class AdbPermissionTests(unittest.TestCase):
+    def test_detects_inject_events_denial(self):
+        message = "SecurityException: Injecting input events requires INJECT_EVENTS permission"
+        self.assertTrue(is_input_permission_error(message))
+
+    def test_does_not_misclassify_other_adb_errors(self):
+        self.assertFalse(is_input_permission_error("device offline"))
 
 
 class PreviewGeometryTests(unittest.TestCase):
