@@ -223,6 +223,59 @@ class ADBCommandWorker:
         self.tasks.put(None)
 
 
+def calculate_transform(source_w: int, source_h: int, canvas_w: int, canvas_h: int,
+                        mode: str = "Обычный", dead_side: str = "Снизу",
+                        dead_percent: int = 18, crop=(0, 0, 0, 0)):
+    """Return source and destination rectangles for the screen preview."""
+    view_x, view_y = 12.0, 12.0
+    view_w, view_h = max(1.0, canvas_w - 24.0), max(1.0, canvas_h - 24.0)
+    sx, sy, sw, sh = 0.0, 0.0, float(source_w), float(source_h)
+    safe_x, safe_y, safe_w, safe_h = view_x, view_y, view_w, view_h
+
+    if mode == "Сжатие Dead Zone":
+        p = max(5, min(45, int(dead_percent))) / 100.0
+        if dead_side == "Сверху":
+            safe_y += view_h * p
+            safe_h *= 1.0 - p
+        elif dead_side == "Снизу":
+            safe_h *= 1.0 - p
+        elif dead_side == "Слева":
+            safe_x += view_w * p
+            safe_w *= 1.0 - p
+        elif dead_side == "Справа":
+            safe_w *= 1.0 - p
+    elif mode == "Обрезка краёв":
+        left, right, top, bottom = (max(0, min(40, int(v))) for v in crop)
+        right = min(right, 80 - left)
+        bottom = min(bottom, 80 - top)
+        sx = source_w * left / 100.0
+        sy = source_h * top / 100.0
+        sw = source_w * (100 - left - right) / 100.0
+        sh = source_h * (100 - top - bottom) / 100.0
+
+    scale = min(safe_w / sw, safe_h / sh)
+    dest_w, dest_h = sw * scale, sh * scale
+    dest_x = safe_x + (safe_w - dest_w) / 2.0
+    dest_y = safe_y + (safe_h - dest_h) / 2.0
+    return (sx, sy, sw, sh, dest_x, dest_y, dest_w, dest_h)
+
+
+def map_preview_point(transform, source_w: int, source_h: int,
+                      x: float, y: float, clamp: bool = False):
+    if not transform:
+        return None
+    sx, sy, sw, sh, dx, dy, dw, dh = transform
+    if dw <= 0 or dh <= 0:
+        return None
+    if not clamp and (x < dx or y < dy or x >= dx + dw or y >= dy + dh):
+        return None
+    x = max(dx, min(dx + dw - 1, x))
+    y = max(dy, min(dy + dh - 1, y))
+    px = int(sx + (x - dx) * sw / dw)
+    py = int(sy + (y - dy) * sh / dh)
+    return (max(0, min(source_w - 1, px)), max(0, min(source_h - 1, py)))
+
+
 class TouchBridgePC:
     def __init__(self, root: tk.Tk):
         self.root = root
@@ -489,40 +542,12 @@ class TouchBridgePC:
     def _calculate_transform(self, canvas_w: int, canvas_h: int):
         if self.current_image is None:
             return None
-        source_w, source_h = self.current_image.size
-        view_x, view_y = 12.0, 12.0
-        view_w, view_h = max(1.0, canvas_w - 24.0), max(1.0, canvas_h - 24.0)
-        src_x, src_y, src_w, src_h = 0.0, 0.0, float(source_w), float(source_h)
-        safe_x, safe_y, safe_w, safe_h = view_x, view_y, view_w, view_h
-
-        if self.mode.get() == "Сжатие Dead Zone":
-            p = max(5, min(45, int(self.dead_percent.get()))) / 100.0
-            side = self.dead_side.get()
-            if side == "Сверху":
-                safe_y += view_h * p
-                safe_h *= 1.0 - p
-            elif side == "Снизу":
-                safe_h *= 1.0 - p
-            elif side == "Слева":
-                safe_x += view_w * p
-                safe_w *= 1.0 - p
-            else:
-                safe_w *= 1.0 - p
-        elif self.mode.get() == "Обрезка краёв":
-            left, right = self.safe_percent(self.crop_left), self.safe_percent(self.crop_right)
-            top, bottom = self.safe_percent(self.crop_top), self.safe_percent(self.crop_bottom)
-            right = min(right, 80 - left)
-            bottom = min(bottom, 80 - top)
-            src_x = source_w * left / 100.0
-            src_y = source_h * top / 100.0
-            src_w = source_w * (100 - left - right) / 100.0
-            src_h = source_h * (100 - top - bottom) / 100.0
-
-        scale = min(safe_w / src_w, safe_h / src_h)
-        dest_w, dest_h = src_w * scale, src_h * scale
-        dest_x = safe_x + (safe_w - dest_w) / 2.0
-        dest_y = safe_y + (safe_h - dest_h) / 2.0
-        return (src_x, src_y, src_w, src_h, dest_x, dest_y, dest_w, dest_h)
+        crop = (self.safe_percent(self.crop_left), self.safe_percent(self.crop_right),
+                self.safe_percent(self.crop_top), self.safe_percent(self.crop_bottom))
+        return calculate_transform(
+            self.current_image.width, self.current_image.height, canvas_w, canvas_h,
+            self.mode.get(), self.dead_side.get(), self.dead_percent.get(), crop,
+        )
 
     def redraw(self) -> None:
         if not hasattr(self, "canvas"):
@@ -554,18 +579,13 @@ class TouchBridgePC:
         except Exception as exc:
             self.status_queue.put(f"Ошибка отображения: {exc}")
 
-    def map_point(self, x: float, y: float, clamp: bool = False) -> Optional[tuple[int, int]]:
-        if not self.transform or self.current_image is None:
+    def map_point(self, x: float, y: float, clamp: bool = False):
+        if self.current_image is None:
             return None
-        sx, sy, sw, sh, dx, dy, dw, dh = self.transform
-        if not clamp and (x < dx or y < dy or x >= dx + dw or y >= dy + dh):
-            return None
-        x = max(dx, min(dx + dw - 1, x))
-        y = max(dy, min(dy + dh - 1, y))
-        px = int(sx + (x - dx) * sw / dw)
-        py = int(sy + (y - dy) * sh / dh)
-        width, height = self.current_image.size
-        return (max(0, min(width - 1, px)), max(0, min(height - 1, py)))
+        return map_preview_point(
+            self.transform, self.current_image.width, self.current_image.height,
+            x, y, clamp,
+        )
 
     def on_mouse_down(self, event) -> None:
         self.press_point = self.map_point(event.x, event.y)
