@@ -51,6 +51,11 @@ def run_process(args: list[str], timeout: float = 8.0) -> subprocess.CompletedPr
     )
 
 
+def is_input_permission_error(detail: str) -> bool:
+    lowered = detail.casefold()
+    return "inject_events" in lowered or "injecting input events" in lowered
+
+
 def read_exact(stream, count: int, stop_event: Optional[threading.Event] = None) -> Optional[bytes]:
     data = bytearray()
     while len(data) < count:
@@ -212,6 +217,8 @@ class ADBCommandWorker:
             ("Производитель", ["getprop", "ro.product.manufacturer"]),
             ("Модель", ["getprop", "ro.product.model"]),
             ("Android", ["getprop", "ro.build.version.release"]),
+            ("INJECT_EVENTS", ["cmd", "package", "check-permission",
+                               "android.permission.INJECT_EVENTS", "com.android.shell"]),
         ]
         for label, command in checks:
             try:
@@ -233,7 +240,7 @@ class ADBCommandWorker:
                 result = run_process([self.adb, "-s", serial, "shell", *args], timeout=6)
                 detail = (result.stderr + result.stdout).decode("utf-8", "replace").strip()
                 if result.returncode != 0:
-                    if "INJECT_EVENTS" in detail or "injecting input events" in detail.lower():
+                    if is_input_permission_error(detail):
                         diagnostics = self._device_diagnostics(serial)
                         self.status.put(("input_denied", diagnostics + "\n\n" + detail[:700]))
                     else:
@@ -392,10 +399,6 @@ class TouchBridgePC:
                  fg="#888888", bg="#111111", justify="left", wraplength=250,
                  font=("Segoe UI", 9)).pack(fill="x", padx=14, pady=(0, 10))
 
-        tk.Label(panel, text="Проверка отправляет безвредное KEYCODE_UNKNOWN.\nЕсли Android запрещает ввод, программа покажет причину.",
-                 fg="#777777", bg="#111111", justify="left", wraplength=250,
-                 font=("Segoe UI", 8)).pack(fill="x", padx=14, pady=(0, 8))
-
         self._section(panel, "DEAD ZONE / ОБРЕЗКА")
         self._label(panel, "РЕЖИМ ЭКРАНА")
         mode_box = ttk.Combobox(panel, textvariable=self.mode, state="readonly",
@@ -472,6 +475,7 @@ class TouchBridgePC:
         return run_process([self.adb, *args], timeout)
 
     def refresh_devices(self) -> None:
+        self.input_blocked = False
         if not self.adb:
             self.status_text.set("ADB не найден")
             messagebox.showerror(APP_TITLE, "ADB не найден. Переустанови программу целиком.")
@@ -521,6 +525,7 @@ class TouchBridgePC:
                 "Телефон ещё не разрешил подключение.\nРазблокируй его, подтверди окно «Разрешить USB debugging», затем нажми «Обновить».")
             return
         self.stop_stream(update_status=False)
+        self.input_blocked = False
         self.frames = LatestFrame()
         self.current_image = None
         self.redraw()
