@@ -1,5 +1,4 @@
-#define UNICODE
-#define _UNICODE
+#define NOMINMAX
 #include <windows.h>
 #include <commctrl.h>
 #include <gdiplus.h>
@@ -501,7 +500,9 @@ static LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lP
         const RECT view = ViewRect();
         if (PtInRect(&view, p)) {
             SetCapture(hwnd);
-            gMousePressed = MapPoint(p.x, p.y, gMouseDown.x, gMouseDown.y);
+            int mappedX = 0, mappedY = 0;
+            gMousePressed = MapPoint(p.x, p.y, mappedX, mappedY);
+            if (gMousePressed) { gMouseDown.x = mappedX; gMouseDown.y = mappedY; }
             gMouseDownTime = GetTickCount();
         }
         return 0;
