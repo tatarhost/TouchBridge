@@ -11,16 +11,17 @@ Native Android prototype for USB host device discovery and permission handling. 
 Windows controller using Python, Tkinter, Pillow and Android Debug Bridge:
 - ADB device discovery and USB debugging authorization status.
 - Continuous screen frames through `adb exec-out`.
-- Mouse click = tap; mouse drag = swipe; long press support.
+- Mouse click = tap; mouse drag = swipe; long press.
 - Back, Home, Recents and volume controls.
-- Dead Zone preview that leaves a blank strip on a selected edge, scales the full screen into the usable region, and remaps clicks.
-- Edge crop with input-coordinate remapping.
-- Frame queue keeps only the newest frame; input commands are serialized to prevent command overlap.
-- Tests cover PNG frame parsing and Dead Zone/crop coordinate mapping.
+- Dead Zone preview and edge crop with input-coordinate remapping.
+- Latest-frame buffer and serialized input queue.
+- ADB input diagnostics for `INJECT_EVENTS` permission denials, including device model and shell identity.
 
 Open **Actions → TouchBridge PC Python Windows** and download the `TouchBridge-PC-Python-Windows` artifact. Run `TouchBridge-PC.exe`.
 
 On Android, enable Developer options and USB debugging, connect a data-capable USB cable and accept the authorization prompt. Windows may require the phone manufacturer's ADB USB driver.
+
+Before clicking the screen, use **ПРОВЕРИТЬ УПРАВЛЕНИЕ**. If ADB reports `INJECT_EVENTS`, the device has authorized ADB connection and screen capture but refuses injected input; see [README-PC.md](README-PC.md) for diagnosis.
 
 ## Android build
 Open Android Studio or run the **Android Debug APK** workflow. It publishes the `TouchBridge-debug-apk` artifact.
