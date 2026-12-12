@@ -1,10 +1,10 @@
-name: TouchBridge PC Windows
+name: TouchBridge PC C++ Windows
 
 on:
   push:
     branches: [ main ]
     paths:
-      - 'desktop/**'
+      - 'desktop/native/**'
       - '.github/workflows/desktop.yml'
   workflow_dispatch:
 
@@ -18,35 +18,34 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
         with:
-          python-version: '3.12'
+          arch: x64
 
       - name: Download Android platform-tools
         shell: pwsh
         run: |
           Invoke-WebRequest -Uri 'https://dl.google.com/android/repository/platform-tools-latest-windows.zip' -OutFile platform-tools.zip
           Expand-Archive -Path platform-tools.zip -DestinationPath .
-          if (!(Test-Path 'platform-tools/adb.exe')) { throw 'adb.exe was not found in platform-tools archive' }
+          if (!(Test-Path 'platform-tools/adb.exe')) { throw 'adb.exe was not found' }
 
-      - name: Install build dependencies
-        run: python -m pip install --upgrade pip Pillow pyinstaller
-
-      - name: Build Windows application
+      - name: Build native C++ application
         shell: pwsh
         run: |
-          pyinstaller --noconfirm --clean --onefile --windowed --name TouchBridge-PC `
-            --add-binary 'platform-tools/adb.exe;.' `
-            --add-binary 'platform-tools/AdbWinApi.dll;.' `
-            --add-binary 'platform-tools/AdbWinUsbApi.dll;.' `
-            desktop/touchbridge_pc.py
-          if (!(Test-Path 'dist/TouchBridge-PC.exe')) { throw 'EXE build failed' }
+          New-Item -ItemType Directory -Force package | Out-Null
+          cl /nologo /EHsc /std:c++17 /O2 /DUNICODE /D_UNICODE desktop/native/main.cpp /link /SUBSYSTEM:WINDOWS gdiplus.lib comctl32.lib ole32.lib
+          if (!(Test-Path 'main.exe')) { throw 'C++ build failed: main.exe not found' }
+          Move-Item main.exe package/TouchBridge-PC.exe
+          Copy-Item platform-tools/adb.exe package/
+          Copy-Item platform-tools/AdbWinApi.dll package/
+          Copy-Item platform-tools/AdbWinUsbApi.dll package/
+          Get-ChildItem package | Format-Table Name,Length
 
-      - name: Upload Windows build
+      - name: Upload Windows application
         uses: actions/upload-artifact@v4
         with:
-          name: TouchBridge-PC-Windows
-          path: dist/TouchBridge-PC.exe
+          name: TouchBridge-PC-Cpp-Windows
+          path: package/
           if-no-files-found: error
           retention-days: 30
