@@ -7,21 +7,17 @@ USB touch assistance tools for Android phones.
 ### TouchBridge Android
 Native Android prototype for USB host device discovery and permission handling. Android-to-Android screen mirroring and remote input still require a separately authorized transport.
 
-### TouchBridge PC (Windows)
-A Windows controller for an Android phone connected by USB:
-- Live screen preview through ADB screenshots.
-- Mouse click and drag mapped to Android tap and swipe.
-- Back, Home, Recents, and volume controls.
-- Edge crop with coordinate remapping.
-- Dead Zone squeeze: compresses the mirrored image into the usable portion of the preview, leaves a blank strip over the broken-touch area, and maps clicks back to original phone coordinates.
+### TouchBridge PC (native C++ for Windows)
+Native Win32 desktop controller built with MSVC:
+- Continuous ADB screen stream from the USB-connected Android phone.
+- Mouse click = tap; mouse drag = swipe.
+- Back, Home, and Recents buttons.
+- Dead Zone squeeze with a blank strip on the selected edge and remapped pointer coordinates.
+- Per-edge crop settings with pointer coordinate remapping.
 
-The PC preview transform does not change Android's system UI on the physical phone. The preview currently uses repeated screenshots, so its frame rate is lower than a dedicated video-mirroring transport.
+The Dead Zone affects the PC preview and mapped input, not Android's physical system display. USB debugging must be explicitly authorized on the phone.
 
-## Windows build
-
-Open **Actions → TouchBridge PC Windows** and download the `TouchBridge-PC-Windows` artifact. Extract the ZIP and run `TouchBridge-PC.exe`.
-
-On Android, enable Developer options and USB debugging, connect a data-capable USB cable, and accept the authorization prompt. Windows may require the phone manufacturer's ADB USB driver.
+Open **Actions → TouchBridge PC C++ Windows** and download the `TouchBridge-PC-Cpp-Windows` artifact. Extract all files into one folder and run `TouchBridge-PC.exe`. Keep `adb.exe` and its DLLs beside the executable.
 
 ## Android build
 
