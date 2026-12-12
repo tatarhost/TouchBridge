@@ -202,22 +202,46 @@ class ADBCommandWorker:
         self.thread = threading.Thread(target=self._run, daemon=True, name="TouchBridge-adb")
         self.thread.start()
 
-    def submit(self, serial: str, *args: str) -> None:
-        self.tasks.put((serial, tuple(args)))
+    def submit(self, serial: str, *args: str, report_success: bool = False) -> None:
+        self.tasks.put((serial, tuple(args), report_success))
+
+    def _device_diagnostics(self, serial: str) -> str:
+        fields = []
+        checks = [
+            ("ADB shell", ["id"]),
+            ("Производитель", ["getprop", "ro.product.manufacturer"]),
+            ("Модель", ["getprop", "ro.product.model"]),
+            ("Android", ["getprop", "ro.build.version.release"]),
+        ]
+        for label, command in checks:
+            try:
+                result = run_process([self.adb, "-s", serial, "shell", *command], timeout=4)
+                value = (result.stdout + result.stderr).decode("utf-8", "replace").strip()
+                if value:
+                    fields.append(f"{label}: {value[:180]}")
+            except Exception as exc:
+                fields.append(f"{label}: {exc}")
+        return "\n".join(fields)
 
     def _run(self) -> None:
         while True:
             task = self.tasks.get()
             if task is None:
                 return
-            serial, args = task
+            serial, args, report_success = task
             try:
                 result = run_process([self.adb, "-s", serial, "shell", *args], timeout=6)
+                detail = (result.stderr + result.stdout).decode("utf-8", "replace").strip()
                 if result.returncode != 0:
-                    detail = result.stderr.decode("utf-8", "replace").strip()
-                    self.status.put(f"ADB input: {detail[:180] or 'команда отклонена'}")
+                    if "INJECT_EVENTS" in detail or "injecting input events" in detail.lower():
+                        diagnostics = self._device_diagnostics(serial)
+                        self.status.put(("input_denied", diagnostics + "\n\n" + detail[:700]))
+                    else:
+                        self.status.put(("command_error", detail[:500] or "Команда ADB отклонена"))
+                elif report_success:
+                    self.status.put(("input_ok", "ADB разрешил тестовое событие"))
             except Exception as exc:
-                self.status.put(f"Ошибка ADB-команды: {exc}")
+                self.status.put(("command_error", f"Ошибка ADB-команды: {exc}"))
 
     def close(self) -> None:
         self.tasks.put(None)
@@ -296,6 +320,7 @@ class TouchBridgePC:
         self.press_point: Optional[tuple[int, int]] = None
         self.press_time = 0.0
         self.closing = False
+        self.input_blocked = False
         self.commands = ADBCommandWorker(self.adb, self.status_queue) if self.adb else None
 
         self.mode = tk.StringVar(value="Сжатие Dead Zone")
@@ -355,6 +380,8 @@ class TouchBridgePC:
         for label, key in [("НАЗАД", "4"), ("HOME", "3"), ("ОКНА", "187")]:
             self._button(row2, label, lambda k=key: self.send_key(k)).pack(
                 side="left", expand=True, fill="x", padx=(0, 4))
+        self._button(panel, "ПРОВЕРИТЬ УПРАВЛЕНИЕ", self.test_input_access).pack(
+            fill="x", padx=14, pady=(0, 7))
         row3 = tk.Frame(panel, bg="#111111")
         row3.pack(fill="x", padx=14, pady=(0, 8))
         self._button(row3, "VOL −", lambda: self.send_key("25")).pack(
@@ -364,6 +391,10 @@ class TouchBridgePC:
         tk.Label(panel, text="Клик мышью — касание. Зажми и веди — свайп.",
                  fg="#888888", bg="#111111", justify="left", wraplength=250,
                  font=("Segoe UI", 9)).pack(fill="x", padx=14, pady=(0, 10))
+
+        tk.Label(panel, text="Проверка отправляет безвредное KEYCODE_UNKNOWN.\nЕсли Android запрещает ввод, программа покажет причину.",
+                 fg="#777777", bg="#111111", justify="left", wraplength=250,
+                 font=("Segoe UI", 8)).pack(fill="x", padx=14, pady=(0, 8))
 
         self._section(panel, "DEAD ZONE / ОБРЕЗКА")
         self._label(panel, "РЕЖИМ ЭКРАНА")
@@ -505,13 +536,27 @@ class TouchBridgePC:
         if update_status:
             self.status_text.set("Трансляция остановлена")
 
+    def test_input_access(self) -> None:
+        selected = self.selected_device()
+        if not selected or selected[1] != "device" or not self.commands:
+            self.refresh_devices()
+            return
+        self.status_text.set("Проверяю разрешение на ввод…")
+        self.commands.submit(selected[0], "input", "keyevent", "0", report_success=True)
+
     def send_key(self, keycode: str) -> None:
         selected = self.selected_device()
+        if self.input_blocked:
+            self.status_text.set("Android запретил управление • нажми «Проверить управление» после изменения настроек")
+            return
         if selected and selected[1] == "device" and self.commands:
             self.commands.submit(selected[0], "input", "keyevent", keycode)
 
     def send_touch(self, start: tuple[int, int], end: tuple[int, int], duration_ms: int) -> None:
         selected = self.selected_device()
+        if self.input_blocked:
+            self.status_text.set("Android запретил управление • смотри подсказку")
+            return
         if not selected or selected[1] != "device" or not self.commands:
             self.status_text.set("Телефон не авторизован для ADB")
             return
@@ -618,7 +663,34 @@ class TouchBridgePC:
                 self.status_queue.put(f"Некорректный кадр экрана: {exc}")
         try:
             while True:
-                self.status_text.set(self.status_queue.get_nowait())
+                item = self.status_queue.get_nowait()
+                if isinstance(item, tuple):
+                    kind, detail = item
+                    if kind == "input_denied":
+                        self.input_blocked = True
+                        self.status_text.set("ЭКРАН ВИДЕН • УПРАВЛЕНИЕ ЗАПРЕЩЕНО")
+                        message = (
+                            "Android отклонил касания и кнопки ADB: нет INJECT_EVENTS.\n\n"
+                            "Это настройка/ограничение прошивки телефона, а не ошибка трансляции.\n\n"
+                            "На Infinix открой Настройки → Для разработчиков и проверь, есть ли "
+                            "дополнительный пункт «USB debugging (Security settings)» или "
+                            "«Разрешить имитацию нажатий». Название зависит от версии XOS. "
+                            "Включай только такой явно предназначенный для ADB пункт, если он присутствует.\n\n"
+                            "После этого отключи и снова подключи USB, подтверди запрос отладки, "
+                            "нажми «Обновить», затем «Проверить управление».\n\n"
+                            + detail
+                        )
+                        messagebox.showwarning("ADB: управление заблокировано", message)
+                    elif kind == "input_ok":
+                        self.input_blocked = False
+                        self.status_text.set("ADB INPUT OK • управление разрешено")
+                        messagebox.showinfo("TouchBridge", "Тестовое событие принято Android. Управление ADB разрешено.")
+                    elif kind == "command_error":
+                        self.status_text.set("Ошибка команды ADB")
+                        messagebox.showwarning("ADB", detail)
+                else:
+                    if not self.input_blocked or "кадр/с" not in str(item):
+                        self.status_text.set(str(item))
         except queue.Empty:
             pass
         self.root.after(20, self._poll)
