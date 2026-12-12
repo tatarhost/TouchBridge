@@ -1,4 +1,4 @@
-package fun.cheatlab.touchbridge
+package com.cheatlab.touchbridge
 
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -32,7 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private const val USB_PERMISSION = "fun.cheatlab.touchbridge.USB_PERMISSION"
+private const val USB_PERMISSION = "com.cheatlab.touchbridge.USB_PERMISSION"
 private val Ink = Color(0xFF080808)
 private val Panel = Color(0xFF151515)
 private val Paper = Color(0xFFF4F4F4)
